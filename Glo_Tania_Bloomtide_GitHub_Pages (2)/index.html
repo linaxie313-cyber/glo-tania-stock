@@ -1,0 +1,182 @@
+<!doctype html><html lang=zh><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>Glo Tania & Bloomtide · 库存与动销</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6fa;color:#182642;font:14px system-ui,"Microsoft YaHei"}main,header{max-width:1220px;margin:auto;padding:20px 4%}header,.row,nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{border-bottom:1px solid #dde3ee}b{font-size:17px}button,input,select,textarea{font:inherit;border:1px solid #dce2ec;border-radius:9px;padding:10px;background:white;color:inherit;max-width:100%}button{cursor:pointer}button:hover{border-color:#5363de}.primary,.active{background:#4356cd;color:white;border-color:#4356cd}small,p{color:#667690;line-height:1.7}.grow{flex:1}h1{font-size:29px;margin:10px 0}section,dialog{background:white;border-radius:16px;border:1px solid #e1e6ee;padding:21px;overflow:auto}dialog{width:min(540px,95%)}dialog::backdrop{background:#13223e66}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:15px;margin:18px 0}.pair{grid-template-columns:1.25fr 1fr}strong{display:block;font-size:30px;margin-top:8px}h3{margin:0 0 17px}table{width:100%;white-space:nowrap;border-collapse:collapse;text-align:left}td,th{padding:13px 9px;border-bottom:1px solid #edf0f6}th{background:#f6f8fc;color:#67748c;font-weight:500}.warn{color:#bf551c;background:#fff0e4;padding:4px 8px;border-radius:7px}i{display:block;background:#6576e6;height:8px;border-radius:6px;margin:7px 0 14px}nav{margin:12px 0}textarea{width:100%;height:135px}em{background:#4556cb;color:white;padding:8px 12px;border-radius:10px;font-style:normal;font-weight:bold}@media(max-width:760px){.grid{grid-template-columns:1fr 1fr;gap:9px}.pair{grid-template-columns:1fr}section{padding:14px}strong{font-size:24px}}
+.stockCard{min-width:0}.stockCard:first-child{background:#eff5fd;border-color:#c6d9ee}.stockCard strong{overflow-wrap:anywhere}.stockCard small{display:block;margin-top:8px}.stockHeading{display:flex;justify-content:space-between;gap:10px}.stockRanks{padding:0;list-style:none;max-height:285px;overflow:auto}.stockRanks li{display:grid;grid-template-columns:28px minmax(90px,1fr) auto;gap:10px;align-items:center;margin:14px 0}.stockRanks b{font-size:14px}.rankTrack{height:5px;border-radius:6px;background:#e4ebf1;margin-top:7px}.rankTrack div{height:100%;border-radius:6px;background:#4378ae}.restockScroll{overflow:auto;margin-top:10px;max-height:290px}</style>
+<header><label><button onclick="document.getElementById('localBackup').click()">导入私有数据</button><input hidden type="file" id="localBackup" accept=".json" onchange="loadLocalBackup(this)"></label><em>▥</em><b id=brand></b><button onclick="settings.showModal()">设置</button><span class=grow></span><button onclick="download([],'库存导入模板')">下载模板</button><button class=primary onclick="openImport()">＋ 导入 / 编辑数据</button></header>
+<main><small id=note></small><p><b style="font-size:14px">运营店铺</b>　Shopee MY · Lazada SG · Lazada MY</p><div class=row><h1 class=grow>库存与动销</h1><select id=market onchange="syncShops();render()"><option value="">全部站点</option><option value=MY>马来西亚 · J&T MY</option><option value=SG>新加坡 · J&T SG</option></select><select id=shop onchange="render()"></select></div>
+<nav><button id=one onclick="channel=false;render()">库存与动销</button><button id=two onclick="channel=true;render()">渠道与热销排行</button></nav>
+<section id="stockControls" style="margin-top:12px"><div class="row"><label>销量周期 <select id=period onchange="render()"><option value=3>近 7 天</option><option value=4>近 15 天</option><option value=5>近 30 天</option><option value=custom>自选日期 · 平台订单</option></select></label><div id="stockRange" class="row" hidden><label>开始日期 <input id="rangeFrom" type="date" onchange="render()"></label><label>结束日期 <input id="rangeTo" type="date" onchange="render()"></label></div><small id="stockScope"></small></div></section><div id=channelPanel hidden></div><div id=metrics class=grid></div><div id=charts class="grid pair"></div><div id=expiry class="grid pair"></div>
+<section><div class=row><b class=grow>SKU 明细</b><input id=q placeholder="搜索产品或 SKU" oninput="render()"><button onclick="download(filtered,'库存明细')">导出筛选结果</button></div><p id=hint></p><div style="overflow:auto" id=detail></div></section><p>数据仅保存在当前浏览器。预计可售天数按近 7 天日均销量计算，零销量显示 —。库存取仓库报表的「可用数」，每个仓的库存只计一次。效期按商品填写，同一 SKU 在两仓使用相同到期日。</p></main>
+<dialog id=settings><h3>看板设置</h3>品牌名称 <input id=bn maxlength=35><p>补货预警天数 <input type=number id=limit min=1></p><button onclick="settings.close()">取消</button> <button class=primary onclick="if(bn.value.trim()&&+limit.value>=1){localStorage.gloBloomBrand=bn.value.trim();localStorage.gloBloomDays=limit.value;settings.close();render()}">保存设置</button></dialog>
+<dialog id=imp><h3>导入库存与销量</h3><p>下方已填入当前数据，可直接修改，也可从 Excel 复制含表头的内容覆盖，或选择 UTF-8 CSV。每个仓库、SKU 填一行，日期用 YYYY-MM-DD，可留空。点「确认替换」保存整份数据。</p><input type=file accept=".csv,.tsv" onchange="this.files[0]?.text().then(v=>pastebox.value=v)"><p id=cols></p><textarea id=pastebox placeholder="在此粘贴 Excel 表格"></textarea><p id=error style="color:#ba4326"></p><button onclick="pastebox.value=asText(sample,'\t');error.textContent='已恢复原始库存，确认替换后生效。'">恢复原始库存</button> <button onclick="imp.close()">取消</button> <button class=primary onclick="loadRows()">确认替换</button></dialog>
+<script>
+const heads=['SKU','产品名称','库存','7天销量','15天销量','30天销量','仓库','在途','到期日'],sample=[];
+let rows=JSON.parse(localStorage.gloBloomExpiryWarehouseStock||'null')||sample,filtered,channel=false;
+const esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'),sum=(a,k)=>a.reduce((s,r)=>s+r[k],0),days=r=>!r[2]?0:r[3]?7*r[2]/r[3]:Infinity,table=(h,a)=>'<table><tr>'+h.map(x=>'<th>'+x+'</th>').join('')+'</tr>'+a.map(r=>'<tr>'+r.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</table>';
+const siteOf=r=>r[6].split(' ').at(-1); function syncShops(){const channels=[...new Set(rows.filter(r=>!market.value||siteOf(r)===market.value).map(r=>r[6]))];shop.innerHTML='<option value="">全部仓库</option>'+channels.map(x=>'<option>'+esc(x)+'</option>').join('')} function init(){syncShops();q.value='';render()}
+function render(){
+brand.textContent=bn.value=localStorage.gloBloomBrand||'Glo Tania & Bloomtide';limit.value=localStorage.gloBloomDays||45;note.textContent=(JSON.stringify(rows)===JSON.stringify(sample)?'仓库报表 · ':'本机数据 · ')+(market.value==='MY'?'马来西亚 · J&T MY':market.value==='SG'?'新加坡 · J&T SG':'马来西亚 J&T MY / 新加坡 J&T SG')+' · '+rows.length+' 条 SKU／仓库记录';one.className=channel?'':'active';two.className=channel?'active':'';
+let k=Number(period.value)||3,n=heads[k],a=filtered=rows.filter(r=>(!market.value||siteOf(r)===market.value)&&(!shop.value||r[6]===shop.value)&&(r[0]+' '+r[1]).toLowerCase().includes(q.value.toLowerCase())),low=a.filter(r=>days(r)<+limit.value).sort((x,y)=>days(x)-days(y)),exp=a.filter(r=>r[2]&&Date.parse(r[8])<Date.now()+365*86400000);
+metrics.innerHTML=[[n,sum(a,k)],['可用库存',sum(a,2)],['不足 '+limit.value+' 天',low.length+' 项'],['过期或一年内到期',a.some(r=>r[8])?exp.length+' 项':'待补效期']].map(([x,y],j)=>'<section>'+x+'<strong style="color:'+['#4356cd','#182642','#c36123','#ad4863'][j]+'">'+y+'</strong></section>').join('');
+function rank(j,title){let l=[...new Set(a.map(r=>r[j]))].map(x=>[x,sum(a.filter(r=>r[j]===x),k)]).sort((x,y)=>y[1]-x[1]);return '<section style="max-height:360px"><h3>'+title+' · '+n+'</h3>'+(l.map(([x,y])=>'<div>'+esc(x)+'<span style="float:right">'+y+' 件</span></div><i style="width:'+100*y/(l[0][1]||1)+'%"></i>').join('')||'暂无记录')+'</section>'}
+charts.innerHTML=rank(1,'产品热销排行')+(channel?'<section><h3>店铺出库数据待补</h3><p>请提供 Shopee MY、Lazada MY、Lazada SG 对应的出库明细。当前排名使用仓库报表中的销量。</p></section>':'<section style="max-height:360px"><h3>优先备货</h3>'+(low.length?table(['产品','可售天数','在途'],low.map(r=>[esc(r[1]),'<span class=warn>'+(r[2]?days(r).toFixed(1)+' 天':'已售罄')+'</span>',r[7]])):'暂无预警')+'</section>');
+expiry.innerHTML='<section><h3>临期及过期明细</h3>'+(exp.length?table(['产品','仓库','到期日','库存'],exp.slice().sort((x,y)=>x[8].localeCompare(y[8])).map(r=>[esc(r[1]),esc(r[6]),r[8],r[2]])):a.some(r=>r[8])?'暂无预警':'待导入批次及到期日')+'</section><section><h3>当前售罄</h3>'+(a.some(r=>!r[2])?table(['产品','仓库','在途'],a.filter(r=>!r[2]).map(r=>[esc(r[1]),esc(r[6]),r[7]])):'暂无售罄')+'</section>';
+ hint.textContent=a.length+' 条记录 · 搜索和仓库筛选同步影响整页';detail.innerHTML=table(['SKU','产品名称','仓库','库存',n,'在途','可售天数','到期日'],a.map(r=>[esc(r[0]),esc(r[1]),esc(r[6]),r[2],r[k],r[7],isFinite(days(r))?days(r).toFixed(1):'—',exp.includes(r)?'<span class=warn>'+r[8]+'</span>':r[8]||'—']))
+}
+function asText(a,sep){return [heads,...a].map(r=>r.join(sep)).join("\r\n")}
+function openImport(){pastebox.value=asText(rows,"\t");error.textContent="";imp.showModal()}
+function download(a,name){let link=document.createElement('a');link.href=URL.createObjectURL(new Blob(['\ufeff'+[heads,...a].map(r=>r.join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));link.download=name+'.csv';link.click()}
+cols.textContent=heads.join(' / ');
+function loadRows(){try{let lines=pastebox.value.trimStart().split(/\r?\n/).filter(x=>x.trim()),sep=lines[0]?.includes('\t')?'\t':',',seen=new Set();if(lines.length<2||lines.shift().split(sep).map(x=>x.trim()).join('|')!==heads.join('|'))throw Error('请保留模板表头并至少填写一行数据');let temp=lines.map((x,i)=>{let r=x.split(sep).map(v=>v.trim()),key=JSON.stringify([r[0],r[6]]);if(r.length!==9||!['J&T MY','J&T SG'].includes(r[6])||!r[0]||!r[1]||!r[6]||seen.has(key)||r.some(v=>/^[=+@-]|[",]/.test(v))||[2,3,4,5,7].some(j=>!/^\d+$/.test(r[j]))||r[8]&&(!/^\d{4}-\d\d-\d\d$/.test(r[8])||isNaN(Date.parse(r[8]))))throw Error('第 '+(i+2)+' 行有重复或格式错误，请检查渠道、SKU、日期和非负整数，文本请勿含逗号或引号');seen.add(key);for(let j of [2,3,4,5,7])r[j]=+r[j];return r});localStorage.gloBloomExpiryWarehouseStock=JSON.stringify(temp);rows=temp;init();imp.close();error.textContent='';pastebox.value=''}catch(e){error.textContent=e.message}}
+init()
+
+const baseRender=render;
+const ecommerce=['Shopee MY','Lazada MY','Lazada SG'];
+const channelGroups=[['马来西亚',['Shopee MY','Lazada MY','KOL & Samples MY · 达人寄样','Offline Sales MY · 线下']],['新加坡',['Lazada SG','KOL & Samples SG · 达人寄样','Offline Sales SG · 线下']]];
+const stores=channelGroups.flatMap(group=>group[1]);
+const chosen=new Set(ecommerce);
+let outbound=JSON.parse(localStorage.gloOutboundDec||'null')||[];
+let platformOrders=JSON.parse(localStorage.gloPagesOrders||'[]');
+
+const rankRows=[];
+function csvRanking(){
+ if(!rankRows.length)return;
+ const csv=rankRows.map(r=>r.map(v=>'"'+String(v).replace(/^[=+\-@]/,"'__EXTRA__").replaceAll('"','""')+'"').join(',')).join('\r\n');
+ const url=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));
+ const a=document.createElement('a');a.href=url;a.download='商品排行.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function focusShop(name){dataMode.value="orders";chosen.clear();chosen.add(name);listShops();render()}
+
+const fields=['店铺','发货日期','交易号','SKU','产品名称','商品数量','单据类型','是否赠品'];
+channelPanel.innerHTML='<section><div class="row"><label>数据口径 <select id="dataMode" onchange="render()"><option value="orders">平台订单</option><option value="outbound">仓库出库</option></select></label><details style="min-width:190px"><summary id="chosenCount"></summary><input placeholder="搜索店铺" oninput="listShops(this.value)"><div id="storeOptions"></div></details><label>日期从 <input id="shipFrom" type="date" onchange="render()"></label><label>日期至 <input id="shipTo" type="date" onchange="render()"></label><button onclick="shipFrom.value=shipTo.value=\'\';render()">全部日期</button><label>单据类型 <select id="docType" onchange="render()"><option>销售订单</option><option>全部单据</option><option>B2B订单</option><option>补发订单</option><option>达人寄样</option><option>线下销售</option></select></label><label><input id="includeGift" type="checkbox" onchange="render()"> 计入赠品</label><button class="primary" onclick="outDialog.showModal()">导入出库明细</button></div><p id="coverage"></p></section><div id="outMetrics" class="grid"></div><section><div class="row"><h3 class="grow">店铺出库对比（平台订单口径）</h3><button onclick="selectShops(stores,true)">查看全部渠道</button></div><small>此表取店铺后台订单，日期筛选按下单日。点击渠道查看该店的平台商品排行。</small><div style="overflow:auto" id="shopRank"></div></section><br><section><div class="row"><h3 class="grow">产品出库排行</h3><button id="csvButton" onclick="csvRanking()">导出排行 CSV</button></div><div class="row"><select id="rankMode" onchange="render()"><option value="all">产品汇总</option><option value="single">单独售出</option><option value="bundle">组合排行</option></select><select id="rankOrder" onchange="render()"><option value="units">按数量排名</option><option value="orders">按订单数排名</option></select><input id="rankQuery" placeholder="搜索商品、组合或 SKU" oninput="render()"></div><p id="rankCaption"></p><div style="overflow:auto" id="outRank"></div></section><dialog id="outDialog"><h3>导入出库明细</h3><p>可在最后加一列「组合名称」。普通商品请把该列填为「单独售出」。</p><p>按以下顺序从 Excel 复制数据（含表头）。日期用 YYYY-MM-DD，赠品填「是」或「否」。本次导入会替换全部出库记录。</p><button id="copyHead">复制表头</button><p>'+fields.join(' / ')+'</p><p>店铺列可填写以下名称：'+stores.map(esc).join('、')+'</p><textarea id="outPaste"></textarea><p id="outError"></p><button onclick="outDialog.close()">取消</button> <button class="primary" onclick="importOut()">确认替换</button></dialog>';
+document.getElementById('copyHead').onclick=()=>{outPaste.value=fields.join('\t')+'\n'+outPaste.value;outPaste.focus();outPaste.setSelectionRange(0,fields.join('\t').length);};
+function selectShops(names,on){for(const name of names){if(on)chosen.add(name);else chosen.delete(name)}listShops(storeOptions.previousElementSibling.value);render()}
+function selectEcommerce(){chosen.clear();for(const name of ecommerce)chosen.add(name);listShops(storeOptions.previousElementSibling.value);render()}
+function listShops(query=''){
+ const groups=channelGroups;
+ function box(names,label){const n=names.filter(x=>chosen.has(x)).length;return '<label><input type="checkbox" '+(n===names.length?'checked':'')+' data-stores="'+names.join('|')+'" onchange="selectShops(this.dataset.stores.split(\'|\'),this.checked)"> '+label+'</label>'}
+ storeOptions.innerHTML=box(stores,'全选')+' <button type="button" onclick="selectEcommerce()">仅电商店铺</button>'+groups.map(([label,all])=>{const names=all.filter(x=>x.toLowerCase().includes(query.trim().toLowerCase()));return names.length?'<div style="margin-top:8px">'+box(all,label)+names.map(x=>'<div style="padding-left:16px">'+box([x],x)+'</div>').join('')+'</div>':''}).join('');
+ for(const item of storeOptions.querySelectorAll('input')){const names=item.dataset.stores.split('|');item.indeterminate=!item.checked&&names.some(x=>chosen.has(x))}
+}
+function importOut(){
+ try{
+  const lines=outPaste.value.trim().split(/\r?\n/);
+  if(![fields.join('|'),[...fields,'组合名称'].join('|')].includes(lines.shift().split('\t').map(x=>x.trim()).join('|'))||!lines.length)throw Error('请粘贴指定表头及出库明细');
+  const rows=lines.map((line,i)=>{const r=line.split('\t').map(x=>x.trim());if((r.length!==8&&r.length!==9)||!stores.includes(r[0])||!/^\d{4}-\d{2}-\d{2}$/.test(r[1])||Number.isNaN(Date.parse(r[1]))||!r[2]||!r[3]||!r[4]||!/^\d+$/.test(r[5])||!['销售订单','B2B订单','补发订单','达人寄样','线下销售'].includes(r[6])||!['是','否'].includes(r[7]))throw Error('第 '+(i+2)+' 行字段有误');r[5]=Number(r[5]);if(r[8]==='单独售出')r[8]='@single';return r});
+  localStorage.gloOutboundDec=JSON.stringify(rows);outbound=rows;outDialog.close();outError.textContent='';render();
+ }catch(e){outError.textContent=e.message}
+}
+render=function(){
+ baseRender();
+ channelPanel.hidden=!channel;
+ for(const el of [metrics,charts,expiry,detail.closest('section'),shop,market,period])el.hidden=channel;
+ document.querySelector('h1').textContent=channel?'渠道与热销排行':'库存与动销';
+ if(!channel)return;
+ chosenCount.textContent='渠道 / 店铺 · 已选 '+chosen.size+' 家';
+ const isOrder=dataMode.value==='orders', source=isOrder?platformOrders:outbound;
+ const rows=source.filter(r=>chosen.has(r[0])&&(!shipFrom.value||r[1]>=shipFrom.value)&&(!shipTo.value||r[1]<=shipTo.value)&&(isOrder||((docType.value==='全部单据'||docType.value===r[6])&&(includeGift.checked||r[7]==='否'))));
+ const count=a=>new Set(a.map(r=>JSON.stringify([r[0],r[2]]))).size;
+ const ranking=a=>{const map=new Map();for(const r of a){const p=map.get(r[3])||[r[3],r[4],0];p[2]+=r[5];map.set(r[3],p)}return [...map.values()].sort((a,b)=>b[2]-a[2])};
+ const products=ranking(rows), dates=source.map(r=>r[1]).sort();
+ coverage.textContent=!dates.length?'待导入店铺出库明细。':shipFrom.value&&shipTo.value&&shipFrom.value>shipTo.value?'开始日期晚于结束日期。':(isOrder?'按下单日期统计 · Lazada 按商品行计数，组合按平台销售单位计 · 记录日期 ':'产品排行按发货日期统计 · 记录日期 ')+dates[0]+' 至 '+dates.at(-1);
+ if(!rows.length&&chosen.size&&!source.some(r=>chosen.has(r[0])))coverage.textContent='所选渠道暂无该口径的数据。寄样和线下记录请切换至仓库出库查看。';
+ outMetrics.innerHTML=[[isOrder?'平台商品数量':'商品数量',sum(rows,5),'件'],[isOrder?'平台订单':'出库订单',count(rows),'单'],['SKU 数',products.length,'款']].map(([x,y,u])=>'<section>'+x+'<strong>'+(source.length?y+' '+u:'—')+'</strong></section>').join('');
+
+ const aggregate=(input,byBundle)=>{
+  const grouped=new Map();
+  for(const r of input){
+   const key=byBundle?(r[8]==='@single'?'':r[8]):r[3];
+   if(!key)continue;
+   if(!grouped.has(key))grouped.set(key,{key,name:byBundle?key:r[4],amount:0,rows:[],shops:new Map()});
+   const item=grouped.get(key);
+   item.amount+=r[5];item.rows.push(r);
+   item.shops.set(r[0],(item.shops.get(r[0])||0)+r[5]);
+  }
+  return [...grouped.values()].map(x=>({...x,orders:count(x.rows),distribution:[...x.shops].sort((a,b)=>b[1]-a[1])}));
+ };
+ const bundleTop=a=>aggregate(a,true).sort((a,b)=>b.orders-a.orders||b.amount-a.amount)[0];
+ const comparisonRows=platformOrders.filter(r=>(!shipFrom.value||r[1]>=shipFrom.value)&&(!shipTo.value||r[1]<=shipTo.value));
+ const stats=[...chosen].map(name=>{
+  const a=comparisonRows.filter(r=>r[0]===name);
+  return {name,label:'<button type="button" data-channel="'+esc(name)+'" onclick="focusShop(this.dataset.channel)">'+esc(name)+'</button>',a,amount:sum(a,5),available:platformOrders.some(r=>r[0]===name)};
+ });
+ const max=Math.max(1,...stats.map(x=>x.amount));
+ const bar=(value,total)=>'<div style="height:5px;background:#e4ebf1;margin-top:5px;border-radius:4px"><div style="height:100%;width:'+100*value/total+'%;background:#297d84;border-radius:4px"></div></div>';
+ shopRank.innerHTML=table(['渠道 / 店铺','后台订单数','平台商品数量','产品第一名','组合第一名（按订单数）'],stats.map(({name,label,a,amount,available})=>{
+  if(!available)return [label,'—','—','待导入店铺订单','—'];
+  const top=aggregate(a,false).sort((a,b)=>b.amount-a.amount)[0], combo=bundleTop(a);
+  return [label,count(a)+' 单',amount+' 件'+bar(amount,max),top?esc(top.name)+' '+top.amount+' 件<br><small>涉及 '+top.orders+' 单</small>':'—',combo?esc(combo.name)+' · '+combo.orders+' 单':'待组合明细'];
+ }));
+ const mode=rankMode.value, byBundle=mode==='bundle';
+ const candidates=aggregate(mode==='single'?rows.filter(r=>r[8]===''||r[8]==='@single').map(r=>r):rows,byBundle).filter(x=>x.key!=='@single');
+ const query=rankQuery.value.trim().toLowerCase();
+ const listed=candidates.filter(x=>(x.name+' '+x.key).toLowerCase().includes(query)).sort((a,b)=>rankOrder.value==='orders'?b.orders-a.orders||b.amount-a.amount:b.amount-a.amount||b.orders-a.orders);
+ const total=candidates.reduce((n,x)=>n+x.amount,0);
+ const peak=Math.max(1,...listed.map(x=>x.amount));
+ const heads=['排名',byBundle?'组合':'产品 / 规格','商品数量','订单数','数量占比','主要店铺'];
+ rankRows.splice(0,rankRows.length,heads,...listed.map((x,i)=>[i+1,byBundle?x.name:x.name+' / '+x.key,x.amount,x.orders,(total?100*x.amount/total:0).toFixed(1)+'%',x.distribution[0]?.[0]||'']));
+ rankCaption.textContent='显示 '+listed.length+' / '+candidates.length+' 项'+(isOrder&&mode!=='all'?' · 平台订单表未提供可核对的组合拆分字段':'')+(byBundle?' · 商品数量为组合内明细的件数':'');
+ outRank.innerHTML=listed.length?table(heads,listed.map((x,i)=>[i+1,'<details><summary>'+esc(x.name)+'</summary><small>'+(!byBundle?esc(x.key)+' · ':'')+x.distribution.map(([name,n])=>esc(name)+' '+n+' 件').join('；')+'</small></details>'+bar(x.amount,peak),x.amount+' 件',x.orders+' 单',(total?100*x.amount/total:0).toFixed(1)+'%',esc(x.distribution[0]?.[0]||'—')])):'当前条件下没有可统计的记录';
+ csvButton.disabled=!listed.length;
+
+};
+document.head.insertAdjacentHTML('beforeend','<style>[hidden]{display:none!important}summary{cursor:pointer;padding:9px;border:1px solid #dce2ec;border-radius:8px}#storeOptions label{display:inline-block;padding:3px}#storeOptions input{padding:0}#channelPanel details>input{margin-top:6px}</style>');
+listShops();render();
+
+
+const renderBeforeStockOverview=render;
+const stockOrders=platformOrders.map(r=>r[1]).sort();
+rangeFrom.value=stockOrders[0]||'';
+rangeTo.value=stockOrders.at(-1)||'';
+render=function(){
+ renderBeforeStockOverview();
+ stockControls.hidden=channel;
+ if(channel)return;
+ const custom=period.value==='custom';
+ const n=Number(period.value), label=custom?'自选日期':({3:'近 7 天',4:'近 15 天',5:'近 30 天'}[n]||'近 7 天');
+ stockRange.hidden=!custom;
+ const start=rangeFrom.value,end=rangeTo.value;
+ const valid=!!(start&&end&&start<=end);
+ const scoped=custom&&valid?platformOrders.filter(r=>r[1]>=start&&r[1]<=end&&(!market.value||r[0].endsWith(' '+market.value))&&(!shop.value||r[0].endsWith(' '+shop.value.split(' ').at(-1)))&&(r[3]+' '+r[4]).toLowerCase().includes(q.value.toLowerCase())):[];
+ const ranks=new Map();
+ for(const row of custom?scoped:filtered){
+  const key=custom?row[3]:row[0],name=custom?row[4]:row[1],units=custom?row[5]:row[n];
+  if(units>0){const x=ranks.get(key)||{name,units:0};x.units+=units;ranks.set(key,x)}
+ }
+ const ranking=[...ranks.values()].sort((a,b)=>b.units-a.units||a.name.localeCompare(b.name,'zh'));
+ const low=filtered.filter(r=>r[3]>0&&days(r)<Number(limit.value)).sort((a,b)=>days(a)-days(b));
+ const subtitle=custom?(valid?start+' 至 '+end+' · 平台下单日期':'请选择有效的开始和结束日期'):'按库存表提供的滚动销量统计';
+ const qty=custom&&!valid?'—':ranking.reduce((s,r)=>s+r.units,0).toLocaleString()+' 件';
+ const skuCount=new Set(filtered.map(r=>r[0])).size;
+ const lowCount=new Set(low.map(r=>r[0])).size;
+ const unitSource=custom?'平台销售单位':'仓库销售单位';
+ stockScope.textContent=subtitle;
+ metrics.innerHTML=[
+  [label+(custom?'订单商品数量':'销量'),qty,custom?'按平台销售单位合计':'按仓库销售单位合计'],
+  ['热销第一名',ranking[0]?.name||'—',ranking.length?ranking[0].units.toLocaleString()+' 件 · '+unitSource:'当前范围没有销量'],
+  ['最新可用库存',sum(filtered,2).toLocaleString()+' 件',skuCount+' 个 SKU · 按最新库存表'],
+  ['低于 '+limit.value+' 天库存',lowCount+' 款','按仓库近 7 天日均销量估算'],
+ ].map(([title,val,note])=>'<section class="stockCard"><div>'+esc(title)+'</div><strong>'+esc(val)+'</strong><small>'+esc(note)+'</small></section>').join('');
+ const names=ranking.map((x,i)=>'<li><span>'+String(i+1).padStart(2,'0')+'</span><div>'+esc(x.name)+'<div class="rankTrack"><div style="width:'+100*x.units/ranking[0].units+'%"></div></div></div><b>'+x.units.toLocaleString()+' 件</b></li>').join('');
+ charts.innerHTML='<section><div class="stockHeading"><h3>'+label+'热销排行</h3><small>'+ranking.length+' 个商品</small></div><small>'+esc(subtitle)+'</small>'+(names?'<ol class="stockRanks">'+names+'</ol>':'<p>当前范围没有销量记录。</p>')+'</section><section><h3>优先备货</h3><small>预计可售不足 '+limit.value+' 天，按剩余天数从少到多排列</small>'+(low.length?'<div class="restockScroll">'+table(['商品','仓库','可用库存','预计可售','在途'],low.map(r=>[esc(r[1]),esc(r[6]),r[2]+' 件',days(r).toFixed(1)+' 天',r[7]+' 件']))+'</div>':'<p>当前范围未发现低于 '+limit.value+' 天的动销商品。</p>')+'</section>';
+};
+render();
+
+
+async function loadLocalBackup(input){
+ if(!input.files[0])return;
+ try{
+  const b=JSON.parse(await input.files[0].text());
+  const valid=(a,min,max)=>Array.isArray(a)&&a.every(r=>Array.isArray(r)&&r.length>=min&&r.length<=max&&r.every(v=>typeof v==='number'||typeof v==='string'));
+  if(!valid(b.inventory,9,9)||!valid(b.orders,8,8)||!valid(b.outbound,8,9))throw Error('数据文件格式不正确');
+  if(!confirm('用本文件替换当前浏览器里保存的库存和订单数据？'))return;
+  localStorage.gloBloomExpiryWarehouseStock=JSON.stringify(b.inventory);
+  localStorage.gloPagesOrders=JSON.stringify(b.orders);
+  localStorage.gloOutboundDec=JSON.stringify(b.outbound);
+  rows=b.inventory;platformOrders=b.orders;outbound=b.outbound;
+  const dates=platformOrders.map(r=>r[1]).sort();rangeFrom.value=dates[0]||'';rangeTo.value=dates.at(-1)||'';
+  init();
+ }catch(e){alert('导入失败：'+e.message)}finally{input.value=''}
+}
+
+</script></html>
